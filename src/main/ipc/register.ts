@@ -16,12 +16,15 @@ type HandlerNamespace<NS> = {
 /** Every invoke-able PortfolioApi method, implemented in the main process. Event subscriptions are excluded. */
 export type ApiHandlers = { [NS in keyof PortfolioApi]: HandlerNamespace<PortfolioApi[NS]> }
 
+const isSqliteError = (e: unknown): e is Error => e instanceof Error && e.name === 'SqliteError'
+
 /** Wraps a handler so it always resolves to a Result and never rejects. */
 export async function runHandler<T>(fn: () => T | Promise<T>): Promise<Result<T>> {
   try {
     return ok(await fn())
   } catch (e) {
-    const error = toAppError(e)
+    const error = isSqliteError(e) ? { code: 'DB_ERROR' as const, message: e.message } : toAppError(e)
+    if (error.code === 'DB_ERROR') console.error('[ipc] database error', e)
     if (error.code === 'INTERNAL') console.error('[ipc] unexpected error', e)
     return { ok: false, error }
   }

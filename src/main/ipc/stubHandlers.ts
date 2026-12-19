@@ -3,6 +3,7 @@
 import type { Candle, List, ListKind, MarketStatus, Quote, Transaction } from '@shared/types'
 import { AppException } from '@shared/errors'
 import { INTERVAL_MS, TIMEFRAME_INTERVAL, isTimeframe, timeframeStart } from '../market/timeframe'
+import { normalizeSymbol } from '../services/validate'
 import type { ApiHandlers } from './register'
 
 export interface StubOptions {
@@ -46,13 +47,6 @@ function stubCandles(symbol: string, intervalMs: number, from: number, to: numbe
     out.push({ ts, open, high, low, close, volume: Math.round(1e5 + rnd() * 1e6) })
   }
   return out
-}
-
-function normalizeSymbol(symbol: unknown): string {
-  if (typeof symbol !== 'string' || !/^[A-Za-z0-9.\-^=]{1,15}$/.test(symbol.trim())) {
-    throw new AppException('VALIDATION_ERROR', 'Invalid symbol')
-  }
-  return symbol.trim().toUpperCase()
 }
 
 export function createStubHandlers(opts: StubOptions): ApiHandlers {
