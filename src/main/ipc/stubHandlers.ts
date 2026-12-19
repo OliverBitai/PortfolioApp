@@ -213,7 +213,8 @@ export function createStubHandlers(opts: StubOptions): ApiHandlers {
       }
     },
     app: {
-      getInfo: () => ({ version: opts.version, dbPath: opts.dbPath, schemaVersion: 0 })
+      getInfo: () => ({ version: opts.version, dbPath: opts.dbPath, schemaVersion: 0, dbRecovery: null }),
+      dismissDbRecovery: () => undefined
     }
   }
 }

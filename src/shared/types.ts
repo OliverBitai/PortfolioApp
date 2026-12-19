@@ -132,8 +132,17 @@ export interface MarketDataUpdatedEvent {
   datasets: string[]
 }
 
+/** Set when the DB file was unreadable at startup and was moved aside (ARCHITECTURE.md §4). */
+export interface DbRecoveryNotice {
+  /** Where the corrupt file was moved, e.g. `.../portfolio.db.corrupt-<ts>`. */
+  movedTo: string
+  recoveredAt: number
+}
+
 export interface AppInfo {
   version: string
   dbPath: string
   schemaVersion: number
+  /** Non-null until the user dismisses the notice via `app.dismissDbRecovery()`. */
+  dbRecovery: DbRecoveryNotice | null
 }
