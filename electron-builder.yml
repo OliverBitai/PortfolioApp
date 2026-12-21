@@ -1,0 +1,38 @@
+# Packaging config (ARCHITECTURE.md §2, M4). Linux targets for v1: AppImage + deb.
+appId: app.portfolioapp.desktop
+productName: PortfolioApp
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  - '!**/*.{map,md,ts}'
+  - '!src/**'
+  # better-sqlite3 loads its N-API prebuild; its C sources are dead weight.
+  - '!**/node_modules/better-sqlite3/{deps,src,build}/**'
+# Native module: rebuild better-sqlite3 against the Electron ABI at package time,
+# and keep its .node binary outside the asar so it can be dlopen'd.
+npmRebuild: true
+asarUnpack:
+  - '**/node_modules/better-sqlite3/**'
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Finance
+  syncDesktopName: true
+  maintainer: PortfolioApp Team <noreply@portfolioapp.local>
+  synopsis: Local-first stock portfolio tracker
+  artifactName: ${name}_${version}_${arch}.${ext}
+deb:
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
