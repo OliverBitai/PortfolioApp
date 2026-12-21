@@ -2,7 +2,8 @@
 // data comes from the cache-first MarketService (M2), and portfolio valuation from the pure engine
 // in ../valuation (M3) fed with cached quotes and 1d closes.
 import { AppException } from '@shared/errors'
-import type { Db } from '../db/connection'
+import type { DbRecoveryNotice } from '@shared/types'
+import { DB_RECOVERY_SETTING, type Db } from '../db/connection'
 import { getSchemaVersion } from '../db/migrate'
 import type { MarketService } from '../market/service'
 import { isTimeframe, timeframeStart } from '../market/timeframe'
@@ -84,7 +85,28 @@ export function createHandlers({ db, market, version, dbPath, now = Date.now }: 
       }
     },
     app: {
-      getInfo: () => ({ version, dbPath, schemaVersion: getSchemaVersion(db) })
+      getInfo: () => ({ version, dbPath, schemaVersion: getSchemaVersion(db), dbRecovery: readDbRecovery(db) }),
+      dismissDbRecovery: () => {
+        db.prepare('DELETE FROM app_settings WHERE key = ?').run(DB_RECOVERY_SETTING)
+      }
     }
+  }
+}
+
+/**
+ * The pending corrupt-DB notice written by openDatabase (`{movedTo, at, reason}`), mapped to the
+ * §8 shape. A malformed row is treated as no notice rather than failing getInfo.
+ */
+function readDbRecovery(db: Db): DbRecoveryNotice | null {
+  const row = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(DB_RECOVERY_SETTING) as
+    | { value: string }
+    | undefined
+  if (!row) return null
+  try {
+    const v = JSON.parse(row.value) as { movedTo?: unknown; at?: unknown }
+    if (typeof v.movedTo !== 'string' || typeof v.at !== 'number') return null
+    return { movedTo: v.movedTo, recoveredAt: v.at }
+  } catch {
+    return null
   }
 }
