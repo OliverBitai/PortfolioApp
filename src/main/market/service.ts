@@ -186,6 +186,15 @@ export class MarketService {
     this.stopped = true
   }
 
+  /** Every cached 1d close up to `toMs` per symbol, for the valuation engine. Cache only; no refresh. */
+  getDailyCloses(symbols: string[], toMs: number): Map<string, { ts: number; close: number }[]> {
+    const out = new Map<string, { ts: number; close: number }[]>()
+    for (const s of new Set(symbols)) {
+      out.set(s, this.cache.getCandles(s, '1d', 0, toMs).map(({ ts, close }) => ({ ts, close })))
+    }
+    return out
+  }
+
   /** Online: provider search (primary first). Offline or on provider failure: cached symbols. */
   async search(query: string): Promise<SymbolInfo[]> {
     const q = typeof query === 'string' ? query.trim() : ''
