@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn(), removeHandler: vi.fn() } }))
@@ -42,7 +45,7 @@ afterEach(() => {
 describe('createHandlers (SQLite-backed)', () => {
   it('reports the applied schema version and serves lists from the DB', async () => {
     const h = make('0.1.0', '/tmp/x.db')
-    expect(h.app.getInfo()).toEqual({ version: '0.1.0', dbPath: '/tmp/x.db', schemaVersion: 1 })
+    expect(h.app.getInfo()).toEqual({ version: '0.1.0', dbPath: '/tmp/x.db', schemaVersion: 1, dbRecovery: null })
     const p = await h.lists.create('portfolio', 'P')
     await h.transactions.create({ portfolioId: p.id, symbol: 'aapl', side: 'BUY', quantity: 1, price: 1, fee: 0, executedAt: 1, notes: null })
     expect((await h.lists.getAll()).map((l) => [l.name, l.symbols])).toEqual([
@@ -119,5 +122,36 @@ describe('runHandler', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const r = await runHandler(() => db.prepare('SELECT * FROM missing_table').all())
     expect(r).toMatchObject({ ok: false, error: { code: 'DB_ERROR' } })
+  })
+})
+
+describe('corrupt-DB recovery notice', () => {
+  it('surfaces a real recovery in getInfo until dismissed, and survives a restart until then', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'portfolio-recovery-'))
+    const path = join(dir, 'portfolio.db')
+    const T = 1_766_000_000_000
+    try {
+      writeFileSync(path, 'not an sqlite database '.repeat(200))
+      const opened = openDatabase(path, { now: () => T })
+      const m = new MarketService({ db: opened.db, providers: [provider], isOnline: () => false })
+      const h = createHandlers({ db: opened.db, market: m, version: '0', dbPath: path })
+      expect((await h.app.getInfo()).dbRecovery).toEqual({ movedTo: `${path}.corrupt-${T}`, recoveredAt: T })
+      m.stop()
+      opened.db.close()
+
+      // Not dismissed yet: still shown after a restart on the (now healthy) file.
+      const reopened = openDatabase(path, { now: () => T + 1 })
+      expect(reopened.recoveredFrom).toBeNull()
+      const m2 = new MarketService({ db: reopened.db, providers: [provider], isOnline: () => false })
+      const h2 = createHandlers({ db: reopened.db, market: m2, version: '0', dbPath: path })
+      expect((await h2.app.getInfo()).dbRecovery).toEqual({ movedTo: `${path}.corrupt-${T}`, recoveredAt: T })
+      await h2.app.dismissDbRecovery()
+      expect((await h2.app.getInfo()).dbRecovery).toBeNull()
+      await h2.app.dismissDbRecovery() // idempotent
+      m2.stop()
+      reopened.db.close()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

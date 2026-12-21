@@ -46,7 +46,8 @@ const api: PortfolioApi = {
       invoke(C.portfolio.getValueSeries, portfolioId, timeframe)
   },
   app: {
-    getInfo: () => invoke(C.app.getInfo)
+    getInfo: () => invoke(C.app.getInfo),
+    dismissDbRecovery: () => invoke(C.app.dismissDbRecovery)
   }
 }
 

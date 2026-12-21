@@ -71,7 +71,7 @@ Unit tests live next to the code they test (`*.test.ts`) and belong to the code 
   (Linux: `~/.config/PortfolioApp/portfolio.db`)
 - On `app.whenReady()`: open the DB → `PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;` → run pending migrations in a transaction → seed a default watchlist "My Watchlist" if `lists` is empty → create the window.
 - Migrations are numbered files `src/main/db/migrations/NNNN_name.sql`, bundled as assets. `PRAGMA user_version` holds the applied version. Migrations only move forward. Never edit a migration that has been merged.
-- If the DB file is corrupt: rename it to `portfolio.db.corrupt-<ts>`, create a fresh DB, and show a one-time notice in the UI.
+- If the DB file is corrupt: rename it to `portfolio.db.corrupt-<ts>`, create a fresh DB, and show a one-time notice in the UI (`AppInfo.dbRecovery` is non-null until the UI calls `app.dismissDbRecovery()`).
 
 ## 5. SQLite schema (migration `0001_init.sql`)
 
@@ -253,7 +253,9 @@ export interface PortfolioApi {
     getValueSeries(portfolioId: number, timeframe: Timeframe): Promise<Result<ValueSeries>>; // portfolio:getValueSeries
   };
   app: {
-    getInfo(): Promise<Result<{ version: string; dbPath: string; schemaVersion: number }>>; // app:getInfo
+    getInfo(): Promise<Result<{ version: string; dbPath: string; schemaVersion: number;
+      dbRecovery: { movedTo: string; recoveredAt: number } | null }>>;              // app:getInfo
+    dismissDbRecovery(): Promise<Result<void>>;                                    // app:dismissDbRecovery
   };
 }
 ```

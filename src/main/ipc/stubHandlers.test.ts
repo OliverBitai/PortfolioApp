@@ -13,6 +13,15 @@ describe('stub IPC handlers', () => {
     }
   })
 
+  it('reports no DB recovery and accepts a dismiss', async () => {
+    const h = make()
+    expect(await runHandler(() => h.app.getInfo())).toEqual({
+      ok: true,
+      data: { version: '0.0.0-test', dbPath: '/tmp/x.db', schemaVersion: 0, dbRecovery: null }
+    })
+    expect(await runHandler(() => h.app.dismissDbRecovery())).toEqual({ ok: true, data: undefined })
+  })
+
   it('wraps thrown AppExceptions into Result errors and never rejects', async () => {
     const h = make()
     const r = await runHandler(() => h.lists.rename(999, 'x'))

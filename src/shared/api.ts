@@ -59,6 +59,8 @@ export interface PortfolioApi {
   }
   app: {
     getInfo(): Promise<Result<AppInfo>>
+    /** Clears `AppInfo.dbRecovery` so the notice is shown only once. Idempotent. */
+    dismissDbRecovery(): Promise<Result<void>>
   }
 }
 
@@ -93,7 +95,8 @@ export const IPC_CHANNELS = {
     getValueSeries: 'portfolio:getValueSeries'
   },
   app: {
-    getInfo: 'app:getInfo'
+    getInfo: 'app:getInfo',
+    dismissDbRecovery: 'app:dismissDbRecovery'
   }
 } as const
 
