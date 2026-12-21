@@ -1,8 +1,13 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, dialog, shell } from 'electron'
+import { app, BrowserWindow, dialog, net, shell } from 'electron'
+import { IPC_EVENTS } from '@shared/api'
 import { openDatabase, type Db } from './db/connection'
 import { createHandlers } from './ipc/handlers'
 import { registerIpc } from './ipc/register'
+import { createHttpClient } from './market/http'
+import { MarketService } from './market/service'
+import { StooqProvider } from './market/stooq'
+import { YahooProvider } from './market/yahoo'
 
 // Linux: ~/.config/PortfolioApp (ARCHITECTURE.md §4). Set before 'ready' so userData resolves consistently.
 app.setName('PortfolioApp')
@@ -43,6 +48,14 @@ function createWindow(): BrowserWindow {
 }
 
 let db: Db | null = null
+let market: MarketService | null = null
+
+/** Pushes a main → renderer event to every open window. */
+function broadcast(channel: string, payload: unknown): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send(channel, payload)
+  }
+}
 
 void app.whenReady().then(() => {
   // §4 bootstrap: open → WAL/FKs → migrate → seed, before any window exists.
@@ -57,15 +70,30 @@ void app.whenReady().then(() => {
     app.exit(1)
     return
   }
-  registerIpc(createHandlers({ db, version: app.getVersion(), dbPath }))
+  // net.fetch uses Chromium's network stack, so system proxy settings apply.
+  const http = createHttpClient({
+    fetch: (url, init) => net.fetch(url, init),
+    headers: { 'User-Agent': `Mozilla/5.0 (X11; Linux x86_64) PortfolioApp/${app.getVersion()}` }
+  })
+  market = new MarketService({
+    db,
+    providers: [new YahooProvider(http), new StooqProvider(http)],
+    isOnline: () => net.isOnline(),
+    onStatus: (s) => broadcast(IPC_EVENTS.marketStatus, s),
+    onDataUpdated: (e) => broadcast(IPC_EVENTS.marketDataUpdated, e)
+  })
+  registerIpc(createHandlers({ db, market, version: app.getVersion(), dbPath }))
 
   createWindow()
+  market.start()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
 })
 
 app.on('will-quit', () => {
+  market?.stop()
+  market = null
   // Checkpoints the WAL so the main DB file is self-contained after exit.
   db?.close()
   db = null
